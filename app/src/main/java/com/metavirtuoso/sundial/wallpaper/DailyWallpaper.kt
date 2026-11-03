@@ -14,30 +14,25 @@ import androidx.work.PeriodicWorkRequest
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
-import androidx.work.workDataOf
 import com.metavirtuoso.sundial.ui.SundialView
+import java.nio.ByteBuffer
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
+/**
+ * Updates the celestial wallpaper: the solar view on the home screen and, if chosen, the Earth
+ * view on the lock screen. Every run sets both, one after the other (see [WallpaperRenderer]).
+ */
 class DailyWallpaperWorker(appContext: Context, params: WorkerParameters) : Worker(appContext, params) {
-    override fun doWork(): Result = try {
-        when (inputData.getString(INPUT_TARGET)) {
-            TARGET_HOME -> WallpaperRenderer.applyHome(applicationContext)
-            TARGET_LOCK -> if (DailyWallpaperScheduler.usesLockScreen(applicationContext)) {
-                WallpaperRenderer.applyLock(applicationContext)
-            }
-            else -> WallpaperRenderer.apply(applicationContext)
+    override fun doWork(): Result {
+        if (!DailyWallpaperScheduler.isEnabled(applicationContext)) return Result.success()
+        return try {
+            WallpaperRenderer.apply(applicationContext)
+            Result.success()
+        } catch (_: Throwable) {
+            Result.retry()
         }
-        Result.success()
-    } catch (_: Throwable) {
-        Result.retry()
-    }
-
-    companion object {
-        const val INPUT_TARGET = "wallpaper_target"
-        const val TARGET_HOME = "home"
-        const val TARGET_LOCK = "lock"
     }
 }
 
@@ -45,17 +40,21 @@ object DailyWallpaperScheduler {
     private const val PREFERENCES = "daily_heliocentric_wallpaper"
     private const val ENABLED = "enabled"
     private const val USE_LOCK_SCREEN = "use_lock_screen"
-    private const val LEGACY_PERIODIC_WORK = "daily_heliocentric_wallpaper_periodic"
-    private const val HOME_PERIODIC_WORK = "daily_heliocentric_wallpaper_home"
-    private const val LOCK_PERIODIC_WORK = "daily_heliocentric_wallpaper_lock"
+    private const val PERIODIC_WORK = "celestial_wallpaper_every_15_minutes"
     private const val IMMEDIATE_WORK = "daily_heliocentric_wallpaper_now"
+    /** Earlier versions ran home and lock as separate jobs, which could write at the same time. */
+    private val RETIRED_WORK = listOf(
+        "daily_heliocentric_wallpaper_periodic",
+        "daily_heliocentric_wallpaper_home",
+        "daily_heliocentric_wallpaper_lock",
+    )
 
     /**
      * Keeps the celestial wallpaper scheduled once the person has turned it on. It is strictly
      * opt-in: the app never touches the device wallpaper until that switch is on.
      */
     fun configureForRequest(context: Context) {
-        if (isEnabled(context)) schedule(context)
+        if (isEnabled(context)) schedule(context, restart = false)
     }
 
     fun isEnabled(context: Context): Boolean = preferences(context).getBoolean(ENABLED, false)
@@ -66,22 +65,18 @@ object DailyWallpaperScheduler {
     fun setEnabled(context: Context, enabled: Boolean) {
         preferences(context).edit().putBoolean(ENABLED, enabled).apply()
         if (enabled) {
-            schedule(context)
+            schedule(context, restart = true)
             applyNow(context)
         } else {
-            WorkManager.getInstance(context).cancelUniqueWork(LEGACY_PERIODIC_WORK)
-            WorkManager.getInstance(context).cancelUniqueWork(HOME_PERIODIC_WORK)
-            WorkManager.getInstance(context).cancelUniqueWork(LOCK_PERIODIC_WORK)
-            WorkManager.getInstance(context).cancelUniqueWork(IMMEDIATE_WORK)
+            val manager = WorkManager.getInstance(context)
+            (RETIRED_WORK + PERIODIC_WORK + IMMEDIATE_WORK).forEach(manager::cancelUniqueWork)
+            WallpaperRenderer.forgetLastFrames(context)
         }
     }
 
     fun setUseLockScreen(context: Context, enabled: Boolean) {
         preferences(context).edit().putBoolean(USE_LOCK_SCREEN, enabled).apply()
-        if (isEnabled(context)) {
-            schedule(context)
-            applyNow(context)
-        }
+        if (isEnabled(context)) applyNow(context)
     }
 
     fun applyNow(context: Context) {
@@ -89,30 +84,21 @@ object DailyWallpaperScheduler {
         WorkManager.getInstance(context).enqueueUniqueWork(IMMEDIATE_WORK, ExistingWorkPolicy.REPLACE, request)
     }
 
-    private fun schedule(context: Context) {
+    /**
+     * One job every 15 minutes (WorkManager's shortest period). It starts a period from now, so
+     * it never runs alongside the immediate update that switching the wallpaper on asks for.
+     */
+    private fun schedule(context: Context, restart: Boolean) {
         val manager = WorkManager.getInstance(context)
-        manager.cancelUniqueWork(LEGACY_PERIODIC_WORK)
-        val homeRequest = PeriodicWorkRequest.Builder(DailyWallpaperWorker::class.java, 24, TimeUnit.HOURS)
-            .setInputData(workDataOf(DailyWallpaperWorker.INPUT_TARGET to DailyWallpaperWorker.TARGET_HOME))
+        RETIRED_WORK.forEach(manager::cancelUniqueWork)
+        val request = PeriodicWorkRequest.Builder(DailyWallpaperWorker::class.java, 15, TimeUnit.MINUTES)
+            .setInitialDelay(15, TimeUnit.MINUTES)
             .build()
         manager.enqueueUniquePeriodicWork(
-            HOME_PERIODIC_WORK,
-            ExistingPeriodicWorkPolicy.UPDATE,
-            homeRequest,
+            PERIODIC_WORK,
+            if (restart) ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE else ExistingPeriodicWorkPolicy.KEEP,
+            request,
         )
-        if (usesLockScreen(context)) {
-            // WorkManager's minimum periodic interval is 15 minutes.
-            val lockRequest = PeriodicWorkRequest.Builder(DailyWallpaperWorker::class.java, 15, TimeUnit.MINUTES)
-                .setInputData(workDataOf(DailyWallpaperWorker.INPUT_TARGET to DailyWallpaperWorker.TARGET_LOCK))
-                .build()
-            manager.enqueueUniquePeriodicWork(
-                LOCK_PERIODIC_WORK,
-                ExistingPeriodicWorkPolicy.UPDATE,
-                lockRequest,
-            )
-        } else {
-            manager.cancelUniqueWork(LOCK_PERIODIC_WORK)
-        }
     }
 
     private fun preferences(context: Context) =
@@ -120,21 +106,32 @@ object DailyWallpaperScheduler {
 }
 
 internal object WallpaperRenderer {
+    private const val FRAMES = "celestial_wallpaper_frames"
+    private const val HOME_FRAME = "home"
+    private const val LOCK_FRAME = "lock"
+
+    /**
+     * Sets the home wallpaper and then the lock wallpaper. Only one update runs at a time in the
+     * process: two overlapping writes leave SystemUI reading a half-written image, and it then
+     * falls back to the default wallpaper.
+     *
+     * Nothing is kept on the device: each frame is rendered in memory, handed to the system,
+     * which replaces the previous wallpaper with it, and freed. A frame identical to the one
+     * already set is not written again.
+     */
+    @Synchronized
     fun apply(context: Context) {
-        applyHome(context)
-        if (DailyWallpaperScheduler.usesLockScreen(context)) applyLock(context)
-    }
-
-    fun applyHome(context: Context) {
         val dimensions = displayDimensions(context)
         val manager = WallpaperManager.getInstance(context)
-        setFrame(context, manager, dimensions, SundialView.ViewState.HELIOCENTRIC, WallpaperManager.FLAG_SYSTEM)
+        setFrame(context, manager, dimensions, SundialView.ViewState.HELIOCENTRIC, WallpaperManager.FLAG_SYSTEM, HOME_FRAME)
+        if (DailyWallpaperScheduler.usesLockScreen(context)) {
+            setFrame(context, manager, dimensions, SundialView.ViewState.GEOCENTRIC, WallpaperManager.FLAG_LOCK, LOCK_FRAME)
+        }
     }
 
-    fun applyLock(context: Context) {
-        val dimensions = displayDimensions(context)
-        val manager = WallpaperManager.getInstance(context)
-        setFrame(context, manager, dimensions, SundialView.ViewState.GEOCENTRIC, WallpaperManager.FLAG_LOCK)
+    /** After the wallpaper is switched off, the next switch-on always writes fresh frames. */
+    fun forgetLastFrames(context: Context) {
+        context.getSharedPreferences(FRAMES, Context.MODE_PRIVATE).edit().clear().apply()
     }
 
     private fun setFrame(
@@ -143,13 +140,29 @@ internal object WallpaperRenderer {
         dimensions: Pair<Int, Int>,
         state: SundialView.ViewState,
         target: Int,
+        frameKey: String,
     ) {
         val bitmap = renderOnMainThread(context, dimensions.first, dimensions.second, state)
         try {
+            val frames = context.getSharedPreferences(FRAMES, Context.MODE_PRIVATE)
+            val fingerprint = fingerprint(bitmap)
+            if (frames.getLong(frameKey, 0L) == fingerprint) return
             manager.setBitmap(bitmap, Rect(0, 0, bitmap.width, bitmap.height), false, target)
+            frames.edit().putLong(frameKey, fingerprint).apply()
         } finally {
             bitmap.recycle()
         }
+    }
+
+    /** A 64-bit FNV-1a hash of the pixels, to tell whether a frame changed. */
+    private fun fingerprint(bitmap: Bitmap): Long {
+        val buffer = ByteBuffer.allocate(bitmap.byteCount)
+        bitmap.copyPixelsToBuffer(buffer)
+        var hash = -0x340d631b7bdddcdbL
+        for (byte in buffer.array()) {
+            hash = (hash xor (byte.toLong() and 0xFF)) * 0x100000001b3L
+        }
+        return hash
     }
 
     private fun displayDimensions(context: Context): Pair<Int, Int> {
@@ -170,22 +183,14 @@ internal object WallpaperRenderer {
         state: SundialView.ViewState,
     ): Bitmap {
         if (Looper.myLooper() == Looper.getMainLooper()) {
-            return SundialView(context).renderWallpaperBitmap(
-                width,
-                height,
-                wallpaperState = state,
-            )
+            return SundialView(context).renderWallpaperBitmap(width, height, wallpaperState = state)
         }
         val bitmap = AtomicReference<Bitmap>()
         val failure = AtomicReference<Throwable>()
         val latch = CountDownLatch(1)
         Handler(Looper.getMainLooper()).post {
             try {
-                bitmap.set(SundialView(context).renderWallpaperBitmap(
-                    width,
-                    height,
-                    wallpaperState = state,
-                ))
+                bitmap.set(SundialView(context).renderWallpaperBitmap(width, height, wallpaperState = state))
             } catch (error: Throwable) {
                 failure.set(error)
             } finally {
