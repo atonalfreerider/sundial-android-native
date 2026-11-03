@@ -21,8 +21,8 @@ android {
         applicationId = "com.metavirtuoso.sundial"
         minSdk = 26
         targetSdk = 36
-        versionCode = 15
-        versionName = "3.1.0"
+        versionCode = 16
+        versionName = "3.1.1"
         buildConfigField("String", "REPORT_ENDPOINT", "\"$reportEndpoint\"")
         buildConfigField("String", "REPORT_FIELDS", "\"$reportFields\"")
 
