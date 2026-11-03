@@ -1,5 +1,9 @@
 # Google Play release 3.1.1
 
+Published to the internal-testing tracks on 3 November 2026 (phone 08:09, Wear OS 08:12 Pacific);
+both are available to internal testers. Nothing was left to send for review in either app's
+Publishing overview. Production still waits on the closed test (see `TESTING.md`).
+
 Fixes the celestial wallpaper (commit `5f752a8`):
 
 - Switching the wallpaper on no longer resets the phone to its default wallpaper. Three jobs
