@@ -833,7 +833,7 @@ class SwiftReferenceTest {
             ?.takeIf { it.isNotBlank() }
 
     private fun horoscope() {
-        val source = File("src/main/java/com/metavirtuoso/sundial/horoscope/HoroscopeGenerator.kt").readText()
+        val source = File("src/main/java/com/metavirtuoso/sundial/horoscope/HoroscopeGenerator.kt").readText().replace("\r\n", "\n")
         listOf(
             "Write a vivid daily horoscope as a single paragraph of 55 to 85 words.",
             "Reader: \${sign.displayName} sun sign, born \${profile.birthDate} at \${profile.birthTime} local time (\${profile.birthZone.id}).",

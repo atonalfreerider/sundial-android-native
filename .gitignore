@@ -12,3 +12,7 @@ captures/
 keystore.properties
 play-service-account*.json
 __pycache__/
+node_modules/
+local.properties
+.venv/
+__pycache__/
