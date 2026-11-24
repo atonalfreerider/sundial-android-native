@@ -13,8 +13,13 @@ object HolidayIcons {
 
     /** The icon for [title], or [FALLBACK] for a holiday this table does not know. */
     fun iconFor(title: String): String {
-        val name = title.lowercase()
-        return RULES.firstOrNull { (keys, _) -> keys.any { it in name } }?.second ?: FALLBACK
+        for (i in RULES.indices) {
+            val (keys, icon) = RULES[i]
+            for (j in keys.indices) {
+                if (title.contains(keys[j], ignoreCase = true)) return icon
+            }
+        }
+        return FALLBACK
     }
 
     const val FALLBACK = "★"

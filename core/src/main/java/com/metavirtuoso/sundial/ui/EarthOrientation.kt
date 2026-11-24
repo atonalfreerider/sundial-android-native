@@ -10,16 +10,18 @@ import kotlin.math.sin
  */
 internal object EarthOrientation {
     const val OBLIQUITY_DEGREES = 23.43928
+    private val obliquityRadians = Math.toRadians(OBLIQUITY_DEGREES)
+    internal val sinObliquity = sin(obliquityRadians)
+    internal val cosObliquity = cos(obliquityRadians)
 
     /**
      * Screen position (x right, y up, in globe radii) of the visible geographic pole: the north pole
      * from the north ecliptic view, the south pole from the mirrored southern view.
      */
     fun projectedGeographicPole(north: Boolean, sunLongitudeDegrees: Double): Pair<Double, Double> {
-        val tilt = sin(Math.toRadians(OBLIQUITY_DEGREES))
         val lambda = Math.toRadians(sunLongitudeDegrees)
-        val x = -tilt * cos(lambda)
-        val y = tilt * sin(lambda)
+        val x = -sinObliquity * cos(lambda)
+        val y = sinObliquity * sin(lambda)
         return x to if (north) y else -y
     }
 
@@ -44,11 +46,10 @@ internal object EarthOrientation {
         val eclX = right * sinL + sy * cosL
         val eclY = -right * cosL + sy * sinL
         val eclZ = toward
-        val obliquity = Math.toRadians(OBLIQUITY_DEGREES)
         return Triple(
             eclX,
-            eclY * cos(obliquity) - eclZ * sin(obliquity),
-            eclY * sin(obliquity) + eclZ * cos(obliquity),
+            eclY * cosObliquity - eclZ * sinObliquity,
+            eclY * sinObliquity + eclZ * cosObliquity,
         )
     }
 }

@@ -44,6 +44,8 @@ data class CalendarOccurrence(
 }
 
 object CalendarNormalizer {
+    private val utcZone: ZoneId = ZoneId.of("UTC")
+
     /**
      * Android stores all-day event millis at UTC midnight. Those millis represent date labels, not instants
      * to shift into the device zone. Timed events are real instants and use full ZoneId/DST rules.
@@ -52,8 +54,8 @@ object CalendarNormalizer {
         val beginInstant = Instant.ofEpochMilli(raw.beginMillis)
         val endInstant = Instant.ofEpochMilli(raw.endMillis.coerceAtLeast(raw.beginMillis + 1))
         return if (raw.allDay) {
-            val startDate = beginInstant.atZone(ZoneId.of("UTC")).toLocalDate()
-            val endDate = endInstant.atZone(ZoneId.of("UTC")).toLocalDate()
+            val startDate = beginInstant.atZone(utcZone).toLocalDate()
+            val endDate = endInstant.atZone(utcZone).toLocalDate()
             CalendarOccurrence(
                 raw.eventId, raw.calendarId, raw.title,
                 startDate.atStartOfDay(displayZone), endDate.atStartOfDay(displayZone),

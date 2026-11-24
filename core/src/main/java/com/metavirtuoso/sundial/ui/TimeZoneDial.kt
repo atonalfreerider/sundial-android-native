@@ -14,12 +14,16 @@ object TimeZoneDial {
         val label: String,
     )
 
+    private val hourOffsets = Array(24) { ZoneOffset.ofHours(it - 12) }
+    private val utcPlus12: ZoneOffset = ZoneOffset.ofHours(12)
+
     /**
      * Spokes sit on Unity's solar 24-hour ring: each zone points at its local time, so the zone
      * at noon faces the Sun (screen top) and midnight faces away.
      */
-    fun spokes(instant: Instant, north: Boolean = true): List<Spoke> = (-12..11).map { offset ->
-        val local = instant.atOffset(ZoneOffset.ofHours(offset))
+    fun spokes(instant: Instant, north: Boolean = true): List<Spoke> = List(24) { i ->
+        val offset = i - 12
+        val local = instant.atOffset(hourOffsets[i])
         Spoke(
             offsetHours = offset,
             angleDegrees = DialGeometry.hourAngle(
@@ -35,7 +39,7 @@ object TimeZoneDial {
      * (UTC+12). Zones from local midnight round to this point already have the new date.
      */
     fun datelineHours(instant: Instant): Double {
-        val local = instant.atOffset(ZoneOffset.ofHours(12))
+        val local = instant.atOffset(utcPlus12)
         return local.hour + local.minute / 60.0 + local.second / 3_600.0
     }
 
@@ -93,8 +97,19 @@ object TimeZoneDial {
         else -> "UTC${if (offsetHours >= 0) "+" else ""}$offsetHours"
     }
 
-    fun nearestSpoke(spokes: List<Spoke>, angleDegrees: Double): Spoke =
-        spokes.minBy { kotlin.math.abs(normalizeSigned(it.angleDegrees - angleDegrees)) }
+    fun nearestSpoke(spokes: List<Spoke>, angleDegrees: Double): Spoke {
+        var best = spokes[0]
+        var bestDistance = kotlin.math.abs(normalizeSigned(best.angleDegrees - angleDegrees))
+        for (i in 1 until spokes.size) {
+            val candidate = spokes[i]
+            val distance = kotlin.math.abs(normalizeSigned(candidate.angleDegrees - angleDegrees))
+            if (distance < bestDistance) {
+                best = candidate
+                bestDistance = distance
+            }
+        }
+        return best
+    }
 
     private fun normalizeSigned(value: Double): Double =
         ((value + 540.0) % 360.0) - 180.0

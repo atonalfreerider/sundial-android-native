@@ -94,6 +94,21 @@ class InstrumentControls(private val context: Context) {
         return RippleDrawable(ColorStateList.valueOf(0x35FFFFFF), shape, null)
     }
 
+    fun populateStyles(
+        container: LinearLayout,
+        selected: CelestialStyle,
+        description: (CelestialStyle) -> String,
+        onSelected: (CelestialStyle) -> Unit,
+    ) {
+        container.removeAllViews()
+        for (style in CelestialStyle.pickableEntries) {
+            val marker = if (style == selected) "◆" else "◇"
+            container.addView(action("$marker  ${style.displayName.uppercase()}", description(style)) {
+                onSelected(style)
+            })
+        }
+    }
+
     fun dp(value: Int): Int = (value * density).toInt()
 
     companion object {

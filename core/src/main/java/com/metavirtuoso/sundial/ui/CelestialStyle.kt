@@ -42,6 +42,8 @@ enum class CelestialStyle(
     ;
 
     companion object {
+        val pickableEntries: List<CelestialStyle> = entries.filter { it.pickable }
+
         fun forElement(element: Zodiac.Element): CelestialStyle = when (element) {
             Zodiac.Element.FIRE -> FIRE
             Zodiac.Element.EARTH -> EARTH

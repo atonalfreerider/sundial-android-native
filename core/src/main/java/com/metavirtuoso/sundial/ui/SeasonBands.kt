@@ -27,16 +27,25 @@ internal object SeasonBands {
 
     fun mixAt(fraction: Double, starts: List<Pair<Double, Zodiac.Season>>, daysInYear: Int): Mix {
         val halfWidth = BLEND_DAYS / daysInYear
-        starts.forEachIndexed { index, (start, season) ->
-            var offset = fraction - start
+        val count = starts.size
+        for (index in 0 until count) {
+            val entry = starts[index]
+            var offset = fraction - entry.first
             offset -= kotlin.math.floor(offset + .5)
             if (kotlin.math.abs(offset) < halfWidth) {
-                val previous = starts[(index + starts.size - 1) % starts.size].second
+                val previous = starts[(index + count - 1) % count].second
                 val t = (offset + halfWidth) / (2 * halfWidth)
-                return Mix(previous, season, t * t * (3 - 2 * t))
+                return Mix(previous, entry.second, t * t * (3 - 2 * t))
             }
         }
-        val season = starts.lastOrNull { fraction >= it.first }?.second ?: starts.last().second
+        var season = starts[count - 1].second
+        for (index in count - 1 downTo 0) {
+            val entry = starts[index]
+            if (fraction >= entry.first) {
+                season = entry.second
+                break
+            }
+        }
         return Mix(season, season, 0.0)
     }
 }

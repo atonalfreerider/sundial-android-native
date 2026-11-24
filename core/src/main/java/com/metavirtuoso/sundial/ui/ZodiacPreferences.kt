@@ -34,7 +34,7 @@ data class ZodiacProfile(
         birthInstant?.let { Zodiac.signForLongitude(Zodiac.sunLongitude(it)) } ?: birthDate?.let(Zodiac::signFor)
 
     val isComplete: Boolean get() = birthDate != null && birthTime != null
-    val signature: String get() = listOf(enabled, birthDate, birthTime, selectedSign, birthZoneId).joinToString("|")
+    val signature: String get() = "$enabled|$birthDate|$birthTime|$selectedSign|$birthZoneId"
 }
 
 object ZodiacPreferences {
@@ -52,8 +52,9 @@ object ZodiacPreferences {
 
     fun get(context: Context): ZodiacProfile {
         val values = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val enabled = values.getInt(OPT_IN_VERSION, 0) >= 1 && values.getBoolean(ENABLED, false)
-        if (values.getInt(OPT_IN_VERSION, 0) < 1) {
+        val optInVersion = values.getInt(OPT_IN_VERSION, 0)
+        val enabled = optInVersion >= 1 && values.getBoolean(ENABLED, false)
+        if (optInVersion < 1) {
             values.edit().putInt(OPT_IN_VERSION, 1).putBoolean(ENABLED, false).apply()
         }
         return ZodiacProfile(

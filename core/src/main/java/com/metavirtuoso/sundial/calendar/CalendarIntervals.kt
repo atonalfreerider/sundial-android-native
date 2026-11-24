@@ -3,7 +3,6 @@ package com.metavirtuoso.sundial.calendar
 import java.time.Duration
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.ZonedDateTime
 
 data class DaySegment(val startMinute: Double, val endMinuteExclusive: Double)
 data class YearSegment(val startFraction: Double, val sweepFraction: Double)

@@ -32,13 +32,19 @@ object Zodiac {
 
     data class Placement(val label: String, val symbol: String, val longitudeDegrees: Double, val sign: Sign)
 
+    private val signsByStartDate: Array<Sign> = Sign.entries.sortedBy { it.startMonth * 100 + it.startDay }.toTypedArray()
+    private val signStartMonthDays: IntArray = IntArray(signsByStartDate.size) {
+        val sign = signsByStartDate[it]
+        sign.startMonth * 100 + sign.startDay
+    }
+
     /** Common civil-date Sun sign, intentionally distinct from a sidereal constellation calendar. */
     fun signFor(date: LocalDate): Sign {
         val monthDay = date.monthValue * 100 + date.dayOfMonth
-        return Sign.entries
-            .sortedBy { it.startMonth * 100 + it.startDay }
-            .lastOrNull { monthDay >= it.startMonth * 100 + it.startDay }
-            ?: Sign.CAPRICORN
+        for (i in signStartMonthDays.lastIndex downTo 0) {
+            if (monthDay >= signStartMonthDays[i]) return signsByStartDate[i]
+        }
+        return Sign.CAPRICORN
     }
 
     fun signForLongitude(longitudeDegrees: Double): Sign =
@@ -66,19 +72,41 @@ object Zodiac {
      */
     fun geocentricLongitude(body: Astronomy.Body, instant: Instant): Double {
         require(body != Astronomy.Body.EARTH)
-        val earth = Astronomy.heliocentricPosition(Astronomy.Body.EARTH, instant)
-        val planet = Astronomy.heliocentricPosition(body, instant)
+        val centuries = (Astronomy.julianDate(instant) - Astronomy.JULIAN_DATE_J2000) / 36_525.0
+        val earth = Astronomy.heliocentricPositionForCenturies(Astronomy.Body.EARTH, centuries)
+        val planet = Astronomy.heliocentricPositionForCenturies(body, centuries)
+        return geocentricLongitudeFromVectors(planet, earth, Astronomy.precessionForCenturies(centuries))
+    }
+
+    internal fun geocentricLongitudeFromVectors(
+        planet: Astronomy.Vector3,
+        earth: Astronomy.Vector3,
+        precessionDegrees: Double,
+    ): Double {
         val j2000Longitude = Math.toDegrees(atan2(planet.y - earth.y, planet.x - earth.x))
-        return Astronomy.normalizeDegrees(j2000Longitude + Astronomy.precessionDegrees(instant))
+        return Astronomy.normalizeDegrees(j2000Longitude + precessionDegrees)
     }
 
     fun sunLongitude(instant: Instant): Double = Astronomy.sunLongitudeOfDate(instant)
 
-    fun placements(instant: Instant): List<Placement> = listOf(
-        Placement("SUN", "☉", sunLongitude(instant), signForLongitude(sunLongitude(instant))),
-        Placement("MOON", "☾︎", Astronomy.moonLongitudeDegrees(instant), signForLongitude(Astronomy.moonLongitudeDegrees(instant))),
-        Placement("MERCURY", "☿", geocentricLongitude(Astronomy.Body.MERCURY, instant), signForLongitude(geocentricLongitude(Astronomy.Body.MERCURY, instant))),
-        Placement("VENUS", "♀", geocentricLongitude(Astronomy.Body.VENUS, instant), signForLongitude(geocentricLongitude(Astronomy.Body.VENUS, instant))),
-        Placement("MARS", "♂", geocentricLongitude(Astronomy.Body.MARS, instant), signForLongitude(geocentricLongitude(Astronomy.Body.MARS, instant))),
-    )
+    fun placements(instant: Instant): List<Placement> {
+        val centuries = (Astronomy.julianDate(instant) - Astronomy.JULIAN_DATE_J2000) / 36_525.0
+        val precession = Astronomy.precessionForCenturies(centuries)
+        val earth = Astronomy.heliocentricPositionForCenturies(Astronomy.Body.EARTH, centuries)
+        val sun = Astronomy.normalizeDegrees(earth.longitudeDegrees + 180.0 + precession)
+        val moon = Astronomy.moonLongitudeDegrees(instant)
+        val mercury = geocentricLongitudeFromVectors(
+            Astronomy.heliocentricPositionForCenturies(Astronomy.Body.MERCURY, centuries), earth, precession)
+        val venus = geocentricLongitudeFromVectors(
+            Astronomy.heliocentricPositionForCenturies(Astronomy.Body.VENUS, centuries), earth, precession)
+        val mars = geocentricLongitudeFromVectors(
+            Astronomy.heliocentricPositionForCenturies(Astronomy.Body.MARS, centuries), earth, precession)
+        return listOf(
+            Placement("SUN", "☉", sun, signForLongitude(sun)),
+            Placement("MOON", "☾︎", moon, signForLongitude(moon)),
+            Placement("MERCURY", "☿", mercury, signForLongitude(mercury)),
+            Placement("VENUS", "♀", venus, signForLongitude(venus)),
+            Placement("MARS", "♂", mars, signForLongitude(mars)),
+        )
+    }
 }
