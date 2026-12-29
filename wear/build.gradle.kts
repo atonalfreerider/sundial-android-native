@@ -3,7 +3,6 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
 }
 
 /** Upload-key settings for the standalone Wear app's Play listing. */
@@ -13,7 +12,9 @@ val uploadKey = Properties().apply {
 
 android {
     namespace = "com.metavirtuoso.sundial.wear"
-    compileSdk = 36
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         applicationId = "com.metavirtuoso.sundial.watchface"
@@ -60,9 +61,9 @@ kotlin {
 
 dependencies {
     implementation(project(":core"))
-    implementation("androidx.activity:activity:1.9.3")
-    implementation("androidx.wear:wear:1.3.0")
+    implementation("androidx.activity:activity:1.13.1")
+    implementation("androidx.wear:wear:1.4.0")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
-    androidTestImplementation("androidx.test:runner:1.6.2")
-    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
 }

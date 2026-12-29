@@ -11,7 +11,9 @@ val uploadKey = Properties().apply {
 
 android {
     namespace = "com.metavirtuoso.sundial.watchface"
-    compileSdk = 36
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         applicationId = "com.metavirtuoso.sundial.watchface"

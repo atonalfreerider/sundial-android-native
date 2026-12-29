@@ -7,6 +7,7 @@ import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
 import android.view.WindowManager
+import androidx.annotation.WorkerThread
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequest
@@ -119,6 +120,7 @@ internal object WallpaperRenderer {
      * which replaces the previous wallpaper with it, and freed. A frame identical to the one
      * already set is not written again.
      */
+    @WorkerThread
     @Synchronized
     fun apply(context: Context) {
         val dimensions = displayDimensions(context)
@@ -182,9 +184,8 @@ internal object WallpaperRenderer {
         height: Int,
         state: SundialView.ViewState,
     ): Bitmap {
-        if (Looper.myLooper() == Looper.getMainLooper()) {
-            return SundialView(context).renderWallpaperBitmap(width, height, wallpaperState = state)
-        }
+        // Waiting here on the main thread would deadlock; only the worker renders wallpapers.
+        check(Looper.myLooper() != Looper.getMainLooper())
         val bitmap = AtomicReference<Bitmap>()
         val failure = AtomicReference<Throwable>()
         val latch = CountDownLatch(1)

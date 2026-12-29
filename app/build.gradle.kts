@@ -3,7 +3,6 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
 }
 
 /** Upload-key settings for Play releases; kept out of git in keystore.properties next to settings.gradle.kts. */
@@ -15,7 +14,9 @@ val reportFields = providers.gradleProperty("sundial.reportFields").getOrElse(""
 
 android {
     namespace = "com.metavirtuoso.sundial"
-    compileSdk = 36
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         applicationId = "com.metavirtuoso.sundial"
@@ -75,13 +76,13 @@ kotlin {
 
 dependencies {
     implementation(project(":core"))
-    implementation("androidx.work:work-runtime:2.11.2")
-    implementation("com.google.mlkit:genai-prompt:1.0.0-beta4")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    implementation("androidx.work:work-runtime:2.12.0")
+    implementation("com.google.mlkit:genai-prompt:1.0.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
     testImplementation("junit:junit:4.13.2")
-    androidTestImplementation("androidx.test:runner:1.6.2")
-    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
 }
 
 // The Play bundle must be signed with the upload key, and must be able to send "report this
